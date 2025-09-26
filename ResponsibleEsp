@@ -1,0 +1,186 @@
+-- ESP скрипт для Murder Mystery 2
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+
+-- Настройки
+local ESP_settings = {
+    MurdererColor = Color3.fromRGB(255, 0, 0),     -- Красный для убийцы
+    SheriffColor = Color3.fromRGB(0, 0, 255),      -- Синий для шерифа
+    InnocentColor = Color3.fromRGB(0, 255, 0),     -- Зеленый для невиновных
+    ShowDistance = true,
+    ShowNames = true,
+    ShowBoxes = true,
+    ShowTracers = true
+}
+
+local ESP_objects = {}
+
+-- Функция создания ESP
+function CreateESP(player)
+    if player == LocalPlayer then return end
+    
+    local esp = {
+        Box = nil,
+        Name = nil,
+        Distance = nil,
+        Tracer = nil
+    }
+    
+    -- Создаем элементы ESP
+    esp.Box = Drawing.new("Square")
+    esp.Box.Visible = false
+    esp.Box.Color = ESP_settings.InnocentColor
+    esp.Box.Thickness = 2
+    esp.Box.Filled = false
+    
+    esp.Name = Drawing.new("Text")
+    esp.Name.Visible = false
+    esp.Name.Color = Color3.fromRGB(255, 255, 255)
+    esp.Name.Size = 16
+    esp.Name.Center = true
+    
+    esp.Distance = Drawing.new("Text")
+    esp.Distance.Visible = false
+    esp.Distance.Color = Color3.fromRGB(255, 255, 255)
+    esp.Distance.Size = 14
+    
+    esp.Tracer = Drawing.new("Line")
+    esp.Tracer.Visible = false
+    esp.Tracer.Color = ESP_settings.InnocentColor
+    esp.Tracer.Thickness = 1
+    
+    ESP_objects[player] = esp
+end
+
+-- Функция определения роли
+function GetPlayerRole(player)
+    -- Здесь должна быть логика определения роли игрока
+    -- Это упрощенная версия - в реальном скрипте нужно получать данные игры
+    return "Innocent" -- Заглушка
+end
+
+-- Обновление ESP
+function UpdateESP()
+    for player, esp in pairs(ESP_objects) do
+        if player and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local character = player.Character
+            local rootPart = character.HumanoidRootPart
+            local position, onScreen = workspace.CurrentCamera:WorldToViewportPoint(rootPart.Position)
+            
+            if onScreen then
+                local role = GetPlayerRole(player)
+                local color = ESP_settings.InnocentColor
+                
+                if role == "Murderer" then
+                    color = ESP_settings.MurdererColor
+                elseif role == "Sheriff" then
+                    color = ESP_settings.SheriffColor
+                end
+                
+                -- Бокс
+                if ESP_settings.ShowBoxes then
+                    local size = Vector2.new(2000 / position.Z, 3000 / position.Z)
+                    esp.Box.Size = size
+                    esp.Box.Position = Vector2.new(position.X - size.X / 2, position.Y - size.Y / 2)
+                    esp.Box.Color = color
+                    esp.Box.Visible = true
+                else
+                    esp.Box.Visible = false
+                end
+                
+                -- Имя
+                if ESP_settings.ShowNames then
+                    esp.Name.Text = player.Name
+                    esp.Name.Position = Vector2.new(position.X, position.Y - size.Y / 2 - 20)
+                    esp.Name.Color = color
+                    esp.Name.Visible = true
+                else
+                    esp.Name.Visible = false
+                end
+                
+                -- Дистанция
+                if ESP_settings.ShowDistance then
+                    local distance = (LocalPlayer.Character.HumanoidRootPart.Position - rootPart.Position).Magnitude
+                    esp.Distance.Text = math.floor(distance) .. "m"
+                    esp.Distance.Position = Vector2.new(position.X, position.Y + size.Y / 2 + 5)
+                    esp.Distance.Visible = true
+                else
+                    esp.Distance.Visible = false
+                end
+                
+                -- Трейсеры
+                if ESP_settings.ShowTracers then
+                    esp.Tracer.From = Vector2.new(workspace.CurrentCamera.ViewportSize.X / 2, workspace.CurrentCamera.ViewportSize.Y)
+                    esp.Tracer.To = Vector2.new(position.X, position.Y)
+                    esp.Tracer.Color = color
+                    esp.Tracer.Visible = true
+                else
+                    esp.Tracer.Visible = false
+                end
+            else
+                -- Скрыть если не на экране
+                esp.Box.Visible = false
+                esp.Name.Visible = false
+                esp.Distance.Visible = false
+                esp.Tracer.Visible = false
+            end
+        else
+            -- Скрыть если игрок мертв
+            esp.Box.Visible = false
+            esp.Name.Visible = false
+            esp.Distance.Visible = false
+            esp.Tracer.Visible = false
+        end
+    end
+end
+
+-- Инициализация
+for _, player in pairs(Players:GetPlayers()) do
+    if player ~= LocalPlayer then
+        CreateESP(player)
+    end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    CreateESP(player)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    if ESP_objects[player] then
+        for _, drawing in pairs(ESP_objects[player]) do
+            drawing:Remove()
+        end
+        ESP_objects[player] = nil
+    end
+end)
+
+-- Главный цикл
+RunService.RenderStepped:Connect(UpdateESP)
+
+-- GUI для управления
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/xHeptc/Kavo-UI-Library/main/source.lua"))()
+local Window = Library.CreateLib("MM2 ESP", "DarkTheme")
+
+local MainTab = Window:NewTab("Main")
+local ESPSection = MainTab:NewSection("ESP Settings")
+
+ESPSection:NewToggle("Включить ESP", "Вкл/Выкл ESP", function(state)
+    _G.ESPEnabled = state
+end)
+
+ESPSection:NewToggle("Показывать боксы", "Показывать боксы вокруг игроков", function(state)
+    ESP_settings.ShowBoxes = state
+end)
+
+ESPSection:NewToggle("Показывать имена", "Показывать имена игроков", function(state)
+    ESP_settings.ShowNames = state
+end)
+
+ESPSection:NewToggle("Показывать дистанцию", "Показывать расстояние до игроков", function(state)
+    ESP_settings.ShowDistance = state
+end)
+
+ESPSection:NewToggle("Показывать трейсеры", "Показывать линии к игрокам", function(state)
+    ESP_settings.ShowTracers = state
+end)
